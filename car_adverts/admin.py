@@ -1,3 +1,4 @@
 from django.contrib import admin
+from car_adverts.models import City, Advert, AdvertImage
 
-# Register your models here.
+admin.site.register((City, Advert, AdvertImage))
