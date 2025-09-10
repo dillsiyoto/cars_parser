@@ -1,34 +1,57 @@
+from datetime import date
+from django.utils.dateparse import parse_date
+
 from django.http import JsonResponse
 from django.views import View
-from rest_framework import viewsets, filters
+
+from rest_framework import viewsets, status
+from rest_framework.response import Response
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAdminUser
 from django_filters.rest_framework import DjangoFilterBackend
+
 from car_adverts.models import Advert
-from car_adverts.tasks import GetAdvertIds  
 from car_adverts.serializers import AdvertSerializer
+from settings import celery_app
 
 
 class LaunchTasks(View):
     def post(self, request, *args, **kwargs):
-        GetAdvertIds().apply_async()
-        return JsonResponse({"status": "ok", "message": "Task launched"})
+        city_alias = request.POST.get("city_alias")
+        parse_date_raw = request.POST.get("parse_date")
 
+        if not city_alias or not parse_date_raw:
+            return JsonResponse(
+                {"error": "city_alias and parse_date are required"},
+                status=400
+            )
 
-class AdvertsView(viewsets.ModelViewSet):
-    serializer_class = AdvertSerializer
+        parsed_date = parse_date(parse_date_raw)
+        if not parsed_date:
+            return JsonResponse({"error": "Bad date format"}, status=400)
 
-    def get_queryset(self):
-        return (
-            Advert.objects
-            .select_related("city")
-            .prefetch_related("photos")
-            .order_by("year")    
+        async_result = celery_app.send_task(
+            "get-advert-ids", args=[parsed_date.isoformat(), city_alias]
         )
 
-    def list(self, request, *args, **kwargs):
-        return super().list(request, *args, **kwargs)
+        return JsonResponse(
+            {"status": "ok", "task_id": async_result.id, "message": "Task launched"},
+            status=202
+        )
 
-    def retrieve(self, request, *args, **kwargs):
-        return super().retrieve(request, *args, **kwargs)
 
-    def destroy(self, request, *args, **kwargs):
-        return super().destroy(request, *args, **kwargs)
+class AdvertsView(viewsets.ReadOnlyModelViewSet):
+    serializer_class = AdvertSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["city", "publication_date", "price"]
+
+    def get_queryset(self):
+        qs = (
+            Advert.objects
+            .select_related("city")
+            .prefetch_related("advert_images")
+            .order_by("-publication_date", "-id")
+        )
+
+    
