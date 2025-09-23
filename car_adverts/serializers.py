@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Advert, AdvertImage, City
+from car_adverts.models import Advert, AdvertImage, City
 
 
 class AdvertImageSerializer(serializers.ModelSerializer):

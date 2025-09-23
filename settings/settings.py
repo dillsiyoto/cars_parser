@@ -28,7 +28,7 @@ logger.add(sink=sys.stderr, level="DEBUG", format=logs_format)
 
 INSTALLED_APPS = [
     "car_adverts.apps.CarAdvertsConfig",
-    "rest_framework",
+    "drf_yasg",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

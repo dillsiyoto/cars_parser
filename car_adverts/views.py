@@ -1,18 +1,17 @@
-from datetime import date
 from django.utils.dateparse import parse_date
 
 from django.http import JsonResponse
 from django.views import View
 
-from rest_framework import viewsets, status
-from rest_framework.response import Response
-from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAdminUser
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import mixins, viewsets
 
 from car_adverts.models import Advert
 from car_adverts.serializers import AdvertSerializer
 from settings import celery_app
+from common.filters import AdvertFilter
+from common.pagination import AdvertPagination
 
 
 class LaunchTasks(View):
@@ -40,18 +39,28 @@ class LaunchTasks(View):
         )
 
 
-class AdvertsView(viewsets.ReadOnlyModelViewSet):
+class AdvertsView(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet
+):
     serializer_class = AdvertSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["city", "publication_date", "price"]
+    filterset_class = AdvertFilter
+    pagination_class = AdvertPagination
 
     def get_queryset(self):
-        qs = (
+        return (
             Advert.objects
             .select_related("city")
             .prefetch_related("advert_images")
             .order_by("-publication_date", "-id")
         )
 
-    
+    def get_permissions(self):
+        if self.action == "destroy":
+            return [IsAdminUser()]
+        return [perm() for perm in self.permission_classes]
+
